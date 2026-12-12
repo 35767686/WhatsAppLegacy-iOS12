@@ -8,6 +8,11 @@ on:
 jobs:
   build:
     runs-on: macos-15
+<<<<<<< HEAD
+=======
+    timeout-minutes: 45
+
+>>>>>>> 14ded1642dae00253e41718bf2caa941b5b9e239
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
