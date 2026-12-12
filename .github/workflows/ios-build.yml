@@ -1,10 +1,16 @@
+<<<<<<< HEAD
 name: WhatsApp Legacy IPA Build
+=======
+
+name: WhatsApp Legacy iOS 12 Build
+>>>>>>> 6701b018b781c5c71faa87d8bdb4a802cecfb539
 
 "on":
   workflow_dispatch:
   push:
     branches:
       - main
+<<<<<<< HEAD
 
 permissions:
   contents: read
@@ -12,12 +18,19 @@ permissions:
 jobs:
   build:
     name: Build unsigned iOS IPA
+=======
+
+jobs:
+  build:
+    name: Build iOS project
+>>>>>>> 6701b018b781c5c71faa87d8bdb4a802cecfb539
     runs-on: macos-15
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+<<<<<<< HEAD
       - name: Show Xcode version
         run: xcodebuild -version
 
@@ -78,3 +91,16 @@ jobs:
           path: xcodebuild.log
           if-no-files-found: ignore
           retention-days: 7
+=======
+      - name: Check Xcode
+        run: xcodebuild -version
+
+      - name: Find Xcode project
+        run: |
+          find . -name "*.xcodeproj" -print
+
+      - name: List project targets
+        run: |
+          xcodebuild -list \
+            -project "WhatsApp Legacy.xcodeproj"
+>>>>>>> 6701b018b781c5c71faa87d8bdb4a802cecfb539
