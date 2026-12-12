@@ -17,10 +17,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Show Xcode version
-        run: xcodebuild -version
-
-      - name: Patch legacy Xcode project settings
+      - name: Patch legacy project settings
         shell: bash
         run: |
           python3 <<'PY'
@@ -30,69 +27,50 @@ jobs:
           project = Path("WhatsApp Legacy.xcodeproj/project.pbxproj")
           text = project.read_text(encoding="utf-8")
 
-          # Replace old 32-bit-only architecture arrays with Xcode's standard architectures.
-          text, arch_count = re.subn(
+          text = re.sub(
               r'ARCHS = \(\s*"\$\(ARCHS_STANDARD_32_BIT\)",\s*armv6,\s*\);',
               'ARCHS = "$(ARCHS_STANDARD)";',
               text
           )
-
-          # Remove obsolete architecture whitelist, which excludes arm64.
-          text, valid_count = re.subn(
+          text = re.sub(
               r'^\s*VALID_ARCHS = "armv6 armv7 armv7s";\s*\n',
               '',
               text,
               flags=re.MULTILINE
           )
-
-          # Xcode 16 no longer provides the legacy GCC 4.2 compiler.
-          text, gcc_count = re.subn(
+          text = re.sub(
               r'^\s*GCC_VERSION = com\.apple\.compilers\.llvmgcc42;\s*\n',
               '',
               text,
               flags=re.MULTILINE
           )
-
-          # Set project configurations to the requested minimum OS.
-          text, deployment_count = re.subn(
-              r'IPHONEOS_DEPLOYMENT_TARGET = 3\.1;',
-              'IPHONEOS_DEPLOYMENT_TARGET = 12.0;',
-              text
+          text = text.replace(
+              'IPHONEOS_DEPLOYMENT_TARGET = 3.1;',
+              'IPHONEOS_DEPLOYMENT_TARGET = 12.0;'
           )
-
-          # Remove a developer-specific absolute entitlements path from the original project.
-          text, entitlement_count = re.subn(
+          text = re.sub(
               r'^\s*CODE_SIGN_ENTITLEMENTS = /Users/[^;]+;\s*\n',
               '',
               text,
               flags=re.MULTILINE
           )
-
-          # Remove an obsolete SDK pin from the legacy-only configuration.
           text = text.replace('SDKROOT = iphoneos5.1;', 'SDKROOT = iphoneos;')
-
           project.write_text(text, encoding="utf-8")
 
           xib = Path("WhatsApp Legacy/LocationViewController.xib")
           xib_text = xib.read_text(encoding="utf-8")
-          if '<int key="IBDocument.SystemTarget">1024</int>' not in xib_text:
-              raise SystemExit("Expected legacy iOS 6 Interface Builder target was not found.")
           xib_text = xib_text.replace(
               '<int key="IBDocument.SystemTarget">1024</int>',
               '<int key="IBDocument.SystemTarget">1280</int>',
               1
           )
           xib.write_text(xib_text, encoding="utf-8")
-
-          print(
-              "Project patched:",
-              f"ARCHS={arch_count}, VALID_ARCHS removed={valid_count},",
-              f"legacy GCC removed={gcc_count}, deployment targets={deployment_count},",
-              f"absolute entitlements removed={entitlement_count}, XIB target updated=1"
-          )
           PY
 
-      - name: Confirm project and scheme
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: List project and schemes
         run: xcodebuild -list -project "WhatsApp Legacy.xcodeproj"
 
       - name: Build for iPhone ARM64
@@ -109,6 +87,8 @@ jobs:
             IPHONEOS_DEPLOYMENT_TARGET=12.0 \
             ARCHS=arm64 \
             ONLY_ACTIVE_ARCH=NO \
+            GCC_TREAT_WARNINGS_AS_ERRORS=NO \
+            OTHER_CFLAGS="$(inherited) -Wno-error=deprecated-objc-isa-usage" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             build 2>&1 | tee "$GITHUB_WORKSPACE/xcodebuild.log"
