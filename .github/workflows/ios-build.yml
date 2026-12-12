@@ -3,19 +3,13 @@ name: WhatsApp Legacy iOS 12 Build
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-
-permissions:
-  contents: read
+    branches: [main]
 
 jobs:
   build:
-    runs-on: macos-14
-    timeout-minutes: 45
-
+    runs-on: macos-15
     steps:
-      - name: Check out repository
+      - name: Checkout source
         uses: actions/checkout@v4
 
       - name: Show Xcode environment
@@ -23,10 +17,43 @@ jobs:
           xcodebuild -version
           xcodebuild -showsdks
 
+      - name: Upgrade legacy XIB documents
+        shell: bash
+        run: |
+          set -euo pipefail
+          find "WhatsApp Legacy" -name '*.xib' -print0 |
+          while IFS= read -r -d '' file; do
+            echo "Upgrading: $file"
+            ibtool --upgrade "$file" --write "$file"
+          done
+
+      - name: Remove obsolete build settings
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          project = Path("WhatsApp Legacy.xcodeproj/project.pbxproj")
+          text = project.read_text()
+          text = re.sub(
+              r'^\s*VALID_ARCHS = "armv6 armv7 armv7s";\s*\n',
+              '',
+              text,
+              flags=re.MULTILINE
+          )
+          text = re.sub(
+              r'^\s*GCC_VERSION = com\.apple\.compilers\.llvmgcc42;\s*\n',
+              '',
+              text,
+              flags=re.MULTILINE
+          )
+          project.write_text(text)
+          PY
+
       - name: List project targets and schemes
         run: xcodebuild -list -project "WhatsApp Legacy.xcodeproj"
 
-      - name: Build for iPhone (unsigned diagnostic build)
+      - name: Build unsigned iOS app for ARM64
         run: |
           set -o pipefail
           xcodebuild \
