@@ -1,86 +1,73 @@
-name: WhatsApp Legacy iOS 12 Build
+name: WhatsApp Legacy IPA Build
 
-on:
+"on":
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
   build:
+    name: Build unsigned iOS IPA
     runs-on: macos-15
-<<<<<<< HEAD
-=======
-    timeout-minutes: 45
 
->>>>>>> 14ded1642dae00253e41718bf2caa941b5b9e239
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Show Xcode environment
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Confirm project and scheme
         run: |
-          xcodebuild -version
-          xcodebuild -showsdks
+          xcodebuild -list -project "WhatsApp Legacy.xcodeproj"
 
-      - name: Upgrade legacy XIB documents
-        shell: bash
-        run: |
-          set -euo pipefail
-          find "WhatsApp Legacy" -name '*.xib' -print0 |
-          while IFS= read -r -d '' file; do
-            echo "Upgrading: $file"
-            ibtool --upgrade "$file" --write "$file"
-          done
-
-      - name: Remove obsolete build settings
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          project = Path("WhatsApp Legacy.xcodeproj/project.pbxproj")
-          text = project.read_text()
-          text = re.sub(
-              r'^\s*VALID_ARCHS = "armv6 armv7 armv7s";\s*\n',
-              '',
-              text,
-              flags=re.MULTILINE
-          )
-          text = re.sub(
-              r'^\s*GCC_VERSION = com\.apple\.compilers\.llvmgcc42;\s*\n',
-              '',
-              text,
-              flags=re.MULTILINE
-          )
-          project.write_text(text)
-          PY
-
-      - name: List project targets and schemes
-        run: xcodebuild -list -project "WhatsApp Legacy.xcodeproj"
-
-      - name: Build unsigned iOS app for ARM64
+      - name: Build for iPhone (ARM64, iOS 12)
         run: |
           set -o pipefail
           xcodebuild \
             -project "WhatsApp Legacy.xcodeproj" \
             -scheme "WhatsApp Legacy" \
-            -configuration Debug \
+            -configuration Release \
             -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath "$PWD/build" \
+            IPHONEOS_DEPLOYMENT_TARGET=12.0 \
             ARCHS=arm64 \
             ONLY_ACTIVE_ARCH=NO \
-            IPHONEOS_DEPLOYMENT_TARGET=12.0 \
             CODE_SIGNING_ALLOWED=NO \
-            build | tee "$RUNNER_TEMP/xcodebuild.log"
+            CODE_SIGNING_REQUIRED=NO \
+            build 2>&1 | tee xcodebuild.log
 
-      - name: Upload build output and log
+      - name: Package unsigned IPA
+        run: |
+          set -e
+          APP_PATH="$(find "$PWD/build/Build/Products/Release-iphoneos" -maxdepth 1 -type d -name '*.app' -print -quit)"
+          if [ -z "$APP_PATH" ]; then
+            echo "Build completed but no .app bundle was found."
+            exit 1
+          fi
+          mkdir -p "$PWD/ipa/Payload"
+          cp -R "$APP_PATH" "$PWD/ipa/Payload/"
+          (cd "$PWD/ipa" && /usr/bin/zip -qry "$PWD/WhatsAppLegacy-iOS12-unsigned.ipa" Payload)
+          ls -lh "$PWD/WhatsAppLegacy-iOS12-unsigned.ipa"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: WhatsAppLegacy-iOS12-unsigned-IPA
+          path: WhatsAppLegacy-iOS12-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: whatsapp-legacy-ios-build
-          path: |
-            ${{ runner.temp }}/DerivedData/Build/Products/Debug-iphoneos/WhatsApp.app
-            ${{ runner.temp }}/xcodebuild.log
-          if-no-files-found: warn
+          name: WhatsAppLegacy-iOS12-build-log
+          path: xcodebuild.log
+          if-no-files-found: ignore
           retention-days: 7
