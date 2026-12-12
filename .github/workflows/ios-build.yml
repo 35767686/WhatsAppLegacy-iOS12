@@ -1,23 +1,102 @@
 name: WhatsApp Legacy IPA Build
-on:
+"on":
   workflow_dispatch:
   push:
     branches:
       - main
+
 permissions:
   contents: read
+
 jobs:
   build:
     name: Build unsigned iOS IPA
     runs-on: macos-15
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
       - name: Show Xcode version
         run: xcodebuild -version
-      - name: List Xcode project targets
+
+      - name: Patch legacy Xcode project settings
+        shell: bash
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+          import re
+
+          project = Path("WhatsApp Legacy.xcodeproj/project.pbxproj")
+          text = project.read_text(encoding="utf-8")
+
+          # Replace old 32-bit-only architecture arrays with Xcode's standard architectures.
+          text, arch_count = re.subn(
+              r'ARCHS = \(\s*"\$\(ARCHS_STANDARD_32_BIT\)",\s*armv6,\s*\);',
+              'ARCHS = "$(ARCHS_STANDARD)";',
+              text
+          )
+
+          # Remove obsolete architecture whitelist, which excludes arm64.
+          text, valid_count = re.subn(
+              r'^\s*VALID_ARCHS = "armv6 armv7 armv7s";\s*\n',
+              '',
+              text,
+              flags=re.MULTILINE
+          )
+
+          # Xcode 16 no longer provides the legacy GCC 4.2 compiler.
+          text, gcc_count = re.subn(
+              r'^\s*GCC_VERSION = com\.apple\.compilers\.llvmgcc42;\s*\n',
+              '',
+              text,
+              flags=re.MULTILINE
+          )
+
+          # Set project configurations to the requested minimum OS.
+          text, deployment_count = re.subn(
+              r'IPHONEOS_DEPLOYMENT_TARGET = 3\.1;',
+              'IPHONEOS_DEPLOYMENT_TARGET = 12.0;',
+              text
+          )
+
+          # Remove a developer-specific absolute entitlements path from the original project.
+          text, entitlement_count = re.subn(
+              r'^\s*CODE_SIGN_ENTITLEMENTS = /Users/[^;]+;\s*\n',
+              '',
+              text,
+              flags=re.MULTILINE
+          )
+
+          # Remove an obsolete SDK pin from the legacy-only configuration.
+          text = text.replace('SDKROOT = iphoneos5.1;', 'SDKROOT = iphoneos;')
+
+          project.write_text(text, encoding="utf-8")
+
+          xib = Path("WhatsApp Legacy/LocationViewController.xib")
+          xib_text = xib.read_text(encoding="utf-8")
+          if '<int key="IBDocument.SystemTarget">1024</int>' not in xib_text:
+              raise SystemExit("Expected legacy iOS 6 Interface Builder target was not found.")
+          xib_text = xib_text.replace(
+              '<int key="IBDocument.SystemTarget">1024</int>',
+              '<int key="IBDocument.SystemTarget">1280</int>',
+              1
+          )
+          xib.write_text(xib_text, encoding="utf-8")
+
+          print(
+              "Project patched:",
+              f"ARCHS={arch_count}, VALID_ARCHS removed={valid_count},",
+              f"legacy GCC removed={gcc_count}, deployment targets={deployment_count},",
+              f"absolute entitlements removed={entitlement_count}, XIB target updated=1"
+          )
+          PY
+
+      - name: Confirm project and scheme
         run: xcodebuild -list -project "WhatsApp Legacy.xcodeproj"
-      - name: Build iOS app
+
+      - name: Build for iPhone ARM64
+        shell: bash
         run: |
           set -o pipefail
           xcodebuild \
@@ -33,7 +112,9 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             build 2>&1 | tee "$GITHUB_WORKSPACE/xcodebuild.log"
+
       - name: Package unsigned IPA
+        shell: bash
         run: |
           set -e
           APP_PATH="$(find "$GITHUB_WORKSPACE/build/Build/Products/Release-iphoneos" -maxdepth 1 -type d -name '*.app' -print -quit)"
@@ -45,6 +126,7 @@ jobs:
           cp -R "$APP_PATH" "$GITHUB_WORKSPACE/ipa/Payload/"
           cd "$GITHUB_WORKSPACE/ipa"
           /usr/bin/zip -qry "$GITHUB_WORKSPACE/WhatsAppLegacy-iOS12-unsigned.ipa" Payload
+
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
@@ -52,6 +134,7 @@ jobs:
           path: WhatsAppLegacy-iOS12-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
+
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
