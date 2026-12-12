@@ -1,45 +1,23 @@
-<<<<<<< HEAD
 name: WhatsApp Legacy IPA Build
-=======
-
-name: WhatsApp Legacy iOS 12 Build
->>>>>>> 6701b018b781c5c71faa87d8bdb4a802cecfb539
-
-"on":
+on:
   workflow_dispatch:
   push:
     branches:
       - main
-<<<<<<< HEAD
-
 permissions:
   contents: read
-
 jobs:
   build:
     name: Build unsigned iOS IPA
-=======
-
-jobs:
-  build:
-    name: Build iOS project
->>>>>>> 6701b018b781c5c71faa87d8bdb4a802cecfb539
     runs-on: macos-15
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-<<<<<<< HEAD
       - name: Show Xcode version
         run: xcodebuild -version
-
-      - name: Confirm project and scheme
-        run: |
-          xcodebuild -list \
-            -project "WhatsApp Legacy.xcodeproj"
-
-      - name: Build for iPhone ARM64
+      - name: List Xcode project targets
+        run: xcodebuild -list -project "WhatsApp Legacy.xcodeproj"
+      - name: Build iOS app
         run: |
           set -o pipefail
           xcodebuild \
@@ -55,34 +33,25 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             build 2>&1 | tee "$GITHUB_WORKSPACE/xcodebuild.log"
-
       - name: Package unsigned IPA
         run: |
           set -e
-
           APP_PATH="$(find "$GITHUB_WORKSPACE/build/Build/Products/Release-iphoneos" -maxdepth 1 -type d -name '*.app' -print -quit)"
-
           if [ -z "$APP_PATH" ]; then
-            echo "No application bundle found."
+            echo "No .app bundle was produced."
             exit 1
           fi
-
           mkdir -p "$GITHUB_WORKSPACE/ipa/Payload"
           cp -R "$APP_PATH" "$GITHUB_WORKSPACE/ipa/Payload/"
-
           cd "$GITHUB_WORKSPACE/ipa"
-          /usr/bin/zip -qry \
-            "$GITHUB_WORKSPACE/WhatsAppLegacy-iOS12-unsigned.ipa" \
-            Payload
-
-      - name: Upload IPA
+          /usr/bin/zip -qry "$GITHUB_WORKSPACE/WhatsAppLegacy-iOS12-unsigned.ipa" Payload
+      - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
           name: WhatsAppLegacy-iOS12-unsigned-IPA
           path: WhatsAppLegacy-iOS12-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
-
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
@@ -91,16 +60,3 @@ jobs:
           path: xcodebuild.log
           if-no-files-found: ignore
           retention-days: 7
-=======
-      - name: Check Xcode
-        run: xcodebuild -version
-
-      - name: Find Xcode project
-        run: |
-          find . -name "*.xcodeproj" -print
-
-      - name: List project targets
-        run: |
-          xcodebuild -list \
-            -project "WhatsApp Legacy.xcodeproj"
->>>>>>> 6701b018b781c5c71faa87d8bdb4a802cecfb539
