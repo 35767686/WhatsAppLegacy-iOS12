@@ -1,0 +1,54 @@
+name: WhatsApp Legacy iOS 12 Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode environment
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: List project targets and schemes
+        run: xcodebuild -list -project "WhatsApp Legacy.xcodeproj"
+
+      - name: Build for iPhone (unsigned diagnostic build)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project "WhatsApp Legacy.xcodeproj" \
+            -scheme "WhatsApp Legacy" \
+            -configuration Debug \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            IPHONEOS_DEPLOYMENT_TARGET=12.0 \
+            CODE_SIGNING_ALLOWED=NO \
+            build | tee "$RUNNER_TEMP/xcodebuild.log"
+
+      - name: Upload build output and log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: whatsapp-legacy-ios-build
+          path: |
+            ${{ runner.temp }}/DerivedData/Build/Products/Debug-iphoneos/WhatsApp.app
+            ${{ runner.temp }}/xcodebuild.log
+          if-no-files-found: warn
+          retention-days: 7
