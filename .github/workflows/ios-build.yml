@@ -15,7 +15,7 @@ jobs:
     runs-on: macos-15
 
     steps:
-      - name: Checkout source
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Show Xcode version
@@ -23,9 +23,10 @@ jobs:
 
       - name: Confirm project and scheme
         run: |
-          xcodebuild -list -project "WhatsApp Legacy.xcodeproj"
+          xcodebuild -list \
+            -project "WhatsApp Legacy.xcodeproj"
 
-      - name: Build for iPhone (ARM64, iOS 12)
+      - name: Build for iPhone ARM64
         run: |
           set -o pipefail
           xcodebuild \
@@ -34,26 +35,32 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -destination "generic/platform=iOS" \
-            -derivedDataPath "$PWD/build" \
+            -derivedDataPath "$GITHUB_WORKSPACE/build" \
             IPHONEOS_DEPLOYMENT_TARGET=12.0 \
             ARCHS=arm64 \
             ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            build 2>&1 | tee xcodebuild.log
+            build 2>&1 | tee "$GITHUB_WORKSPACE/xcodebuild.log"
 
       - name: Package unsigned IPA
         run: |
           set -e
-          APP_PATH="$(find "$PWD/build/Build/Products/Release-iphoneos" -maxdepth 1 -type d -name '*.app' -print -quit)"
+
+          APP_PATH="$(find "$GITHUB_WORKSPACE/build/Build/Products/Release-iphoneos" -maxdepth 1 -type d -name '*.app' -print -quit)"
+
           if [ -z "$APP_PATH" ]; then
-            echo "Build completed but no .app bundle was found."
+            echo "No application bundle found."
             exit 1
           fi
-          mkdir -p "$PWD/ipa/Payload"
-          cp -R "$APP_PATH" "$PWD/ipa/Payload/"
-          (cd "$PWD/ipa" && /usr/bin/zip -qry "$PWD/WhatsAppLegacy-iOS12-unsigned.ipa" Payload)
-          ls -lh "$PWD/WhatsAppLegacy-iOS12-unsigned.ipa"
+
+          mkdir -p "$GITHUB_WORKSPACE/ipa/Payload"
+          cp -R "$APP_PATH" "$GITHUB_WORKSPACE/ipa/Payload/"
+
+          cd "$GITHUB_WORKSPACE/ipa"
+          /usr/bin/zip -qry \
+            "$GITHUB_WORKSPACE/WhatsAppLegacy-iOS12-unsigned.ipa" \
+            Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
